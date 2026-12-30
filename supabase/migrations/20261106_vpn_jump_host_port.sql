@@ -1,0 +1,133 @@
+-- The NetBird jump host can listen for Remote Desktop on a non-default port, e.g.
+-- 10.0.0.50:3390. The jump host now accepts an optional :port (1-65535). Everything else
+-- in save_cmdb_client_vpn_authorized is unchanged from 20261015_add_vpn_jump_host.sql.
+
+CREATE OR REPLACE FUNCTION public.save_cmdb_client_vpn_authorized(
+  p_client_id uuid,
+  p_vpn_type text,
+  p_gateway text,
+  p_profile_name text,
+  p_username text,
+  p_notes text,
+  p_jump_host text,
+  p_password text DEFAULT NULL::text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'vault'
+AS $function$
+DECLARE
+  client_name text;
+  existing_secret_id uuid;
+  next_secret_id uuid;
+  clean_type text;
+  clean_jump_host text;
+  jump_port text;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.cmdb_has_permission('credentials.edit')
+     OR NOT public.cmdb_can_edit_category('Servers') THEN
+    RAISE EXCEPTION 'VPN editing is not permitted' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT clients.name INTO client_name
+  FROM public.cmdb_clients AS clients
+  WHERE clients.id = p_client_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'CMDB client not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  clean_type := NULLIF(lower(btrim(COALESCE(p_vpn_type, ''))), '');
+  clean_jump_host := btrim(COALESCE(p_jump_host, ''));
+  IF clean_jump_host <> '' THEN
+    IF clean_jump_host !~ '^[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$' THEN
+      RAISE EXCEPTION 'Jump host must be an IP address or host name, optionally with :port' USING ERRCODE = '22023';
+    END IF;
+    jump_port := substring(clean_jump_host FROM ':([0-9]{1,5})$');
+    IF jump_port IS NOT NULL AND (jump_port::int < 1 OR jump_port::int > 65535) THEN
+      RAISE EXCEPTION 'Jump host port must be between 1 and 65535' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+
+  SELECT vpn.password_secret_id
+  INTO existing_secret_id
+  FROM public.cmdb_client_vpn AS vpn
+  WHERE vpn.client_id = p_client_id;
+
+  IF clean_type IS NULL THEN
+    DELETE FROM public.cmdb_client_vpn WHERE client_id = p_client_id;
+  ELSE
+    next_secret_id := existing_secret_id;
+    IF p_password IS NOT NULL THEN
+      IF existing_secret_id IS NOT NULL THEN
+        DELETE FROM vault.secrets WHERE id = existing_secret_id;
+      END IF;
+      next_secret_id := NULL;
+      IF p_password <> '' THEN
+        next_secret_id := vault.create_secret(
+          p_password,
+          'cmdb-client-' || p_client_id || '-vpn',
+          'CMDB client VPN password'
+        );
+      END IF;
+    END IF;
+
+    INSERT INTO public.cmdb_client_vpn (
+      client_id, vpn_type, gateway, profile_name, username, password_secret_id, notes, jump_host, updated_at, updated_by
+    )
+    VALUES (
+      p_client_id,
+      clean_type,
+      btrim(COALESCE(p_gateway, '')),
+      btrim(COALESCE(p_profile_name, '')),
+      btrim(COALESCE(p_username, '')),
+      next_secret_id,
+      btrim(COALESCE(p_notes, '')),
+      clean_jump_host,
+      now(),
+      auth.uid()
+    )
+    ON CONFLICT (client_id) DO UPDATE SET
+      vpn_type = EXCLUDED.vpn_type,
+      gateway = EXCLUDED.gateway,
+      profile_name = EXCLUDED.profile_name,
+      username = EXCLUDED.username,
+      password_secret_id = EXCLUDED.password_secret_id,
+      notes = EXCLUDED.notes,
+      jump_host = EXCLUDED.jump_host,
+      updated_at = EXCLUDED.updated_at,
+      updated_by = EXCLUDED.updated_by;
+  END IF;
+
+  INSERT INTO public.cmdb_audit_logs (
+    actor_user_id, actor_email, event_type, action, entity_type, entity_id, entity_name, summary, new_data
+  )
+  VALUES (
+    auth.uid(),
+    auth.jwt() ->> 'email',
+    'security',
+    CASE WHEN clean_type IS NULL THEN 'delete' ELSE 'save' END,
+    'cmdb_client_vpn',
+    p_client_id::text,
+    client_name,
+    CASE WHEN clean_type IS NULL
+      THEN 'VPN removed: ' || COALESCE(client_name, p_client_id::text)
+      ELSE 'VPN saved: ' || COALESCE(client_name, p_client_id::text)
+    END,
+    jsonb_build_object(
+      'vpn_type', clean_type,
+      'gateway', btrim(COALESCE(p_gateway, '')),
+      'profile_name', btrim(COALESCE(p_profile_name, '')),
+      'username', btrim(COALESCE(p_username, '')),
+      'jump_host', clean_jump_host,
+      'password_changed', p_password IS NOT NULL
+    )
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.save_cmdb_client_vpn_authorized(uuid, text, text, text, text, text, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_cmdb_client_vpn_authorized(uuid, text, text, text, text, text, text, text) TO authenticated;
