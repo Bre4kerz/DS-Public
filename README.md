@@ -3,6 +3,34 @@
 Panel CMDB para administrar clientes, servicios, infraestructura, licencias,
 credenciales protegidas y alertas de vencimiento.
 
+## Capturas
+
+Todos los datos de las capturas son inventados: empresas, personas, correos e IP.
+
+**Resumen:** renovaciones por vencer y estado general de todos los clientes.
+
+![Resumen](docs/capturas/resumen.jpg)
+
+**Cliente:** servidores, licencias, accesos de dominio y VPN en una sola vista.
+
+![Cliente](docs/capturas/cliente.jpg)
+
+**Alertas por correo:** destinatarios, escalamiento y días de aviso.
+
+![Alertas por correo](docs/capturas/alertas.jpg)
+
+**Control de acceso:** roles y permisos por usuario.
+
+![Control de acceso](docs/capturas/accesos.jpg)
+
+**Auditoría:** quién cambió o consultó cada dato.
+
+![Auditoría](docs/capturas/auditoria.jpg)
+
+**En el celular**
+
+<img src="docs/capturas/celular.jpg" alt="Vista en el celular" width="300">
+
 ## Funciones principales
 
 - Clientes e ítems agrupados por categorías personalizables.
