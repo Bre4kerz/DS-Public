@@ -10,7 +10,6 @@ Se pueden usar dentro de una aplicación, pero no vender ni redistribuir por sep
 - `src/components/BorderGlow.tsx`
 - `src/components/ui/AnimatedList.tsx`
 - `src/components/ui/StarBorder.tsx`
-- `public/wallpapers/glass-waves.jpg` (fondo)
 
 ```text
 MIT + Commons Clause License Condition v1.0
