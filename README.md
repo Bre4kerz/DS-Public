@@ -157,3 +157,8 @@ El repositorio está preparado para plataformas que redespliegan al detectar un
 push a `main` (por ejemplo Coolify mediante GitHub App y webhook). Consulta
 [Operación](docs/OPERATIONS.md#despliegue-continuo) para los requisitos y las
 recomendaciones de seguridad.
+
+## Licencia
+
+[MIT](LICENSE). Algunas piezas visuales son de terceros y conservan su licencia:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
